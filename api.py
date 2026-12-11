@@ -57,6 +57,7 @@ TYPOLOGY_PROFILES = {
         "example_name": "Cash Structuring Below CTR",
         "default_severity": "HIGH",
         "default_logic": "ALL",
+        "window_days": 7,
         "typical_logic": "ALL conditions must pass",
         "illustrative_threshold": "3+ cash deposits < $10,000 summing >= $15,000",
         "window": "7-day rolling window",
@@ -70,22 +71,6 @@ TYPOLOGY_PROFILES = {
             {"field": "sum_7d", "op": "gte", "value": 15000},
         ],
         "key_caveat": "Exclude exact $10,000 deposits handled by CTR filing.",
-    },
-    "HIGH_VALUE_WIRE": {
-        "label": "High-Value Wire",
-        "example_name": "Large Outbound Wire",
-        "default_severity": "HIGH",
-        "default_logic": "ALL",
-        "typical_logic": "ALL conditions must pass",
-        "illustrative_threshold": "Wire amount >= $50,000",
-        "window": "Single transaction",
-        "mandatory_fields": ["tx_type", "amount"],
-        "recommended_fields": ["direction", "country"],
-        "default_conditions": [
-            {"field": "tx_type", "op": "eq", "value": "WIRE"},
-            {"field": "amount", "op": "gte", "value": 50000},
-        ],
-        "key_caveat": "Pair with customer baseline to reduce corporate false positives.",
     },
     "HIGH_RISK_GEO": {
         "label": "High-Risk Jurisdiction",
@@ -322,6 +307,21 @@ def create_app(
                 "country": list(COUNTRY_LABELS.keys()),
                 "value_labels": COUNTRY_LABELS,
             },
+            "field_definitions": [
+                {"name": "tx_type", "label": "Transaction Type", "type": "enum", "options": ["CASH", "WIRE", "ACH", "CARD"]},
+                {"name": "direction", "label": "Direction", "type": "enum", "options": ["IN", "OUT"]},
+                {"name": "channel", "label": "Channel", "type": "enum", "options": ["CASH", "WIRE", "ACH", "CARD"]},
+                {"name": "country", "label": "Country", "type": "enum", "options": list(COUNTRY_LABELS.keys())},
+                {"name": "amount", "label": "Amount (USD)", "type": "number"},
+                {"name": "count_7d", "label": "7-Day Count", "type": "number"},
+                {"name": "sum_7d", "label": "7-Day Sum (USD)", "type": "number"},
+                {"name": "inflow_sum", "label": "Window Inflow Sum (USD)", "type": "number"},
+                {"name": "outflow_sum", "label": "Window Outflow Sum (USD)", "type": "number"},
+                {"name": "pass_through_ratio", "label": "Pass-Through Ratio (0.0–1.0)", "type": "number"},
+                {"name": "tx_count_short", "label": "Short-Window Tx Count", "type": "number"},
+                {"name": "baseline_ratio", "label": "Baseline Velocity Ratio", "type": "number"},
+                {"name": "dormancy_days", "label": "Dormancy Days", "type": "number"},
+            ],
         }
 
     @app.patch("/api/rules/{rule_id}/toggle")

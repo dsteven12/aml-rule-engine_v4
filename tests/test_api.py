@@ -112,7 +112,9 @@ def test_rules_schema_and_non_mutating_backtest(tmp_path):
     )
 
     assert client.get("/rules").status_code == 200
-    assert client.get("/api/rules/schema").status_code == 200
+    schema = client.get("/api/rules/schema").json()
+    assert "HIGH_VALUE_WIRE" not in schema["typologies"]
+    assert any(f["name"] == "pass_through_ratio" for f in schema["field_definitions"])
 
     rules_yaml = client.get("/rules").json()["rules_yaml"]
     bt_resp = client.post("/backtest", json={"rules_yaml": rules_yaml})
