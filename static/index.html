@@ -695,33 +695,73 @@
       prof.default_conditions.forEach(c => addConditionRow(c));
     }
 
+    function getFieldDef(fieldName) {
+      const defs = (schemaCache && schemaCache.field_definitions) || [];
+      return defs.find(d => d.name === fieldName) || { name: fieldName, label: fieldName, type: "number" };
+    }
+
+    function renderValueControl(wrap, fieldName, op, currentVal) {
+      const def = getFieldDef(fieldName);
+      if (def.type === "enum" && Array.isArray(def.options)) {
+        const isMulti = op === "in" || op === "not_in";
+        const selectedSet = new Set(
+          Array.isArray(currentVal)
+            ? currentVal.map(String)
+            : String(currentVal || "").split(",").map(s => s.trim()).filter(Boolean)
+        );
+        const optionsHtml = def.options.map(opt => {
+          const isSel = selectedSet.has(opt) ? "selected" : "";
+          return `<option value="${opt}" ${isSel}>${t(opt)}</option>`;
+        }).join("");
+        wrap.innerHTML = isMulti
+          ? `<select class="cond-val" multiple size="4" style="width:100%;">${optionsHtml}</select>`
+          : `<select class="cond-val" style="width:100%;">${optionsHtml}</select>`;
+        return;
+      }
+      const numVal = Array.isArray(currentVal) ? "" : (currentVal ?? "");
+      wrap.innerHTML = `<input class="cond-val mono" type="number" step="any" value="${numVal}" placeholder="Enter number..." style="width:100%;" />`;
+    }
+
     function addConditionRow(cond = { field: "amount", op: "gte", value: "" }) {
       const container = document.getElementById("builder-conditions");
       const row = document.createElement("div");
       row.className = "cond-edit-row";
-      row.style.cssText = "display:grid;grid-template-columns:1.2fr 1.2fr 1fr auto;gap:6px;align-items:center;";
-      const valStr = Array.isArray(cond.value) ? cond.value.join(", ") : (cond.value ?? "");
+      row.style.cssText = "display:grid;grid-template-columns:1.25fr 1.15fr 1.25fr auto;gap:6px;align-items:start;";
+
+      const defs = (schemaCache && schemaCache.field_definitions) || [{ name: cond.field || "amount", label: cond.field || "Amount", type: "number" }];
+      const fieldOpts = defs.map(
+        d => `<option value="${d.name}" ${cond.field===d.name?"selected":""}>${d.label} (${d.name})</option>`
+      ).join("");
       const ops = ["gt","gte","lt","lte","eq","neq","in","not_in"].map(
         op => `<option value="${op}" ${cond.op===op?"selected":""}>${t(op)}</option>`
       ).join("");
+
       row.innerHTML = `
-        <input class="cond-field mono" value="${cond.field || ""}" placeholder="field" />
+        <select class="cond-field">${fieldOpts}</select>
         <select class="cond-op">${ops}</select>
-        <input class="cond-val mono" value="${valStr}" placeholder="value" />
+        <div class="cond-val-wrap"></div>
         <button class="btn" type="button" onclick="this.parentElement.remove()">×</button>
       `;
-      container.appendChild(row);
-    }
 
-    function parseConditionValue(raw, op) {
-      const trimmed = raw.trim();
-      if (op === "in" || op === "not_in") {
-        return trimmed.split(",").map(s => s.trim()).filter(Boolean);
-      }
-      if (trimmed !== "" && !isNaN(Number(trimmed))) {
-        return Number(trimmed);
-      }
-      return trimmed;
+      const fieldSel = row.querySelector(".cond-field");
+      const opSel = row.querySelector(".cond-op");
+      const valWrap = row.querySelector(".cond-val-wrap");
+
+      renderValueControl(valWrap, fieldSel.value, opSel.value, cond.value);
+      fieldSel.addEventListener("change", () => {
+        const def = getFieldDef(fieldSel.value);
+        if (def.type === "enum" && !["eq", "neq", "in", "not_in"].includes(opSel.value)) {
+          opSel.value = "eq";
+        } else if (def.type === "number" && ["in", "not_in"].includes(opSel.value)) {
+          opSel.value = "gte";
+        }
+        renderValueControl(valWrap, fieldSel.value, opSel.value, "");
+      });
+      opSel.addEventListener("change", () => {
+        renderValueControl(valWrap, fieldSel.value, opSel.value, "");
+      });
+
+      container.appendChild(row);
     }
 
     async function toggleRule(ruleId) {
@@ -739,8 +779,16 @@
       const conditions = Array.from(document.querySelectorAll("#builder-conditions .cond-edit-row")).map(row => {
         const field = row.querySelector(".cond-field").value.trim();
         const op = row.querySelector(".cond-op").value;
-        const rawVal = row.querySelector(".cond-val").value;
-        return { field, op, value: parseConditionValue(rawVal, op) };
+        const valEl = row.querySelector(".cond-val");
+        let value;
+        if (valEl && valEl.multiple) {
+          value = Array.from(valEl.selectedOptions).map(o => o.value);
+        } else if (valEl && valEl.type === "number") {
+          value = valEl.value.trim() !== "" ? Number(valEl.value.trim()) : "";
+        } else {
+          value = valEl ? valEl.value : "";
+        }
+        return { field, op, value };
       }).filter(c => c.field);
 
       const numOrNull = id => {
