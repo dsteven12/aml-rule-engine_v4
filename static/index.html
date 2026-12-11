@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BSA Analyst Case Queue — AML Monitoring Engine</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --accent: #0f172a;
+      --critical: #dc2626;
+      --high: #ea580c;
+      --medium: #d97706;
+      --low: #2563eb;
+      --ok: #16a34a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      display: flex;
+      min-height: 100vh;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .sidebar {
+      width: 256px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 20px 14px;
+      flex-shrink: 0;
+    }
+    .brand { font-weight: 700; font-size: 15px; padding: 0 10px 18px; border-bottom: 1px solid var(--border); }
+    .brand small { display: block; color: var(--muted); font-weight: 500; font-size: 12px; margin-top: 2px; }
+    .nav { margin-top: 14px; display: flex; flex-direction: column; gap: 4px; }
+    .nav button {
+      display: flex; justify-content: space-between; align-items: center;
+      width: 100%; text-align: left; border: 0; background: transparent;
+      padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 14px; color: var(--ink);
+    }
+    .nav button.active { background: #0f172a; color: #ffffff; font-weight: 600; }
+    .badge {
+      font-size: 11px; padding: 2px 7px; border-radius: 999px;
+      background: #e2e8f0; color: var(--ink); font-weight: 600;
+    }
+    .nav button.active .badge { background: rgba(255,255,255,0.2); color: #ffffff; }
+    .sidebar-footer {
+      border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: var(--bg);
+      font-size: 12px; color: var(--muted);
+    }
+    .sidebar-footer strong { display: block; color: var(--ink); margin-bottom: 4px; }
+    .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .topbar {
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 14px 24px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .breadcrumb { font-size: 13px; color: var(--muted); }
+    .breadcrumb strong { color: var(--ink); }
+    .btn {
+      border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+      padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .btn-primary { background: var(--ink); color: #ffffff; border-color: var(--ink); }
+    .btn:disabled { opacity: 0.6; cursor: wait; }
+    .content { padding: 24px; max-width: 1280px; width: 100%; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; }
+    .kpi-value { font-size: 26px; font-weight: 700; margin: 6px 0 4px; }
+    .kpi-sub { font-size: 12px; color: var(--muted); }
+    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+    .pill {
+      border: 1px solid var(--border); background: var(--surface); padding: 6px 12px;
+      border-radius: 999px; font-size: 13px; cursor: pointer;
+    }
+    .pill.active { background: var(--ink); color: #ffffff; border-color: var(--ink); }
+    input, select, textarea {
+      border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 13px;
+      background: var(--surface); color: var(--ink);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { font-size: 11px; text-transform: uppercase; color: var(--muted); background: #f8fafc; }
+    tr.clickable:hover { background: #f8fafc; cursor: pointer; }
+    .sev { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+    .sev-CRITICAL { background: #fee2e2; color: var(--critical); }
+    .sev-HIGH { background: #ffedd5; color: var(--high); }
+    .sev-MEDIUM { background: #fef3c7; color: var(--medium); }
+    .sev-LOW { background: #dbeafe; color: var(--low); }
+    .view { display: none; }
+    .view.active { display: block; }
+    .backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: none; justify-content: flex-end; z-index: 50;
+    }
+    .backdrop.open { display: flex; }
+    .drawer {
+      width: min(720px, 100vw); background: var(--surface); height: 100vh; overflow-y: auto;
+      padding: 22px; box-shadow: -8px 0 30px rgba(15, 23, 42, 0.15);
+    }
+    .tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border); margin: 14px 0; }
+    .tabs button {
+      border: 0; background: transparent; padding: 8px 12px; font-size: 13px; font-weight: 600;
+      color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent;
+    }
+    .tabs button.active { color: var(--ink); border-bottom-color: var(--ink); }
+    .stage-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+    .stage-node {
+      border: 1px solid var(--border); background: var(--surface); border-radius: 10px;
+      padding: 14px; cursor: pointer; text-align: left;
+    }
+    .stage-node.active { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); display: none;
+      align-items: center; justify-content: center; z-index: 60;
+    }
+    .modal-bg.open { display: flex; }
+    .modal { background: var(--surface); border-radius: 12px; padding: 20px; width: min(460px, 92vw); }
+    @media (max-width: 960px) {
+      .kpi-grid, .stage-row, .split { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div>
+      <div class="brand">
+        BSA Analyst Case Queue
+        <small>AML Rule Engine v4</small>
+      </div>
+      <nav class="nav">
+        <button class="active" data-view="cases" onclick="switchView('cases')">
+          <span>Case Queue</span><span class="badge" id="nav-case-count">0</span>
+        </button>
+        <button data-view="pipeline" onclick="switchView('pipeline')">
+          <span>Pipeline Flow</span>
+        </button>
+        <button data-view="rules" onclick="switchView('rules')">
+          <span>Rules &amp; Backtest</span>
+        </button>
+        <button data-view="quarantine" onclick="switchView('quarantine')">
+          <span>Quarantine &amp; API</span><span class="badge" id="nav-q-count">0</span>
+        </button>
+      </nav>
+    </div>
+    <div class="sidebar-footer">
+      <strong>Active Ruleset</strong>
+      <div id="footer-version">Version: —</div>
+      <div class="mono" id="footer-hash">Hash: —</div>
+      <div id="footer-customers">Customers: —</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="breadcrumb">BSA Compliance / <strong id="crumb-title">Case Queue</strong></div>
+      <button class="btn btn-primary" id="run-pipeline-btn" onclick="runSyntheticPipeline()">Run Pipeline</button>
+    </header>
+
+    <div class="content">
+      <!-- VIEW 1: CASE QUEUE -->
+      <section id="view-cases" class="view active">
+        <div class="kpi-grid">
+          <div class="card">
+            <div class="kpi-label">Transactions Evaluated</div>
+            <div class="kpi-value mono" id="kpi-tx">—</div>
+            <div class="kpi-sub" id="kpi-tx-sub">Run pipeline to evaluate</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Alerts Generated</div>
+            <div class="kpi-value mono" id="kpi-alerts">—</div>
+            <div class="kpi-sub" id="kpi-alerts-sub">Quarantined: —</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Active Cases</div>
+            <div class="kpi-value mono" id="kpi-cases">—</div>
+            <div class="kpi-sub" id="kpi-cases-sub">Open / In Review: —</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">SAR Escalations</div>
+            <div class="kpi-value mono" id="kpi-sar">—</div>
+            <div class="kpi-sub" id="kpi-sar-sub">Closed total: —</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="toolbar">
+            <button class="pill active" onclick="setStatusFilter('', this)">All Cases</button>
+            <button class="pill" onclick="setStatusFilter('OPEN', this)">Open</button>
+            <button class="pill" onclick="setStatusFilter('IN_REVIEW', this)">In Review</button>
+            <button class="pill" onclick="setStatusFilter('CLOSED', this)">Closed</button>
+            <select id="typology-filter" onchange="loadCases()">
+              <option value="">All Typologies</option>
+            </select>
+            <input id="search-input" placeholder="Search customer or case ID..." oninput="loadCases()" />
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Case ID</th>
+                <th>Customer</th>
+                <th>Triggered Typologies</th>
+                <th>Alerts</th>
+                <th>Flagged Vol.</th>
+                <th>Assignee</th>
+                <th>Status / Disposition</th>
+                <th>Last Alert</th>
+              </tr>
+            </thead>
+            <tbody id="cases-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- VIEW 2: PIPELINE FLOW -->
+      <section id="view-pipeline" class="view">
+        <div class="stage-row">
+          <button class="stage-node active" onclick="selectStage(0, this)">
+            <div class="kpi-label">Stage 01</div>
+            <strong>Ingest, Normalize &amp; Quarantine</strong>
+            <div class="kpi-sub" id="stage0-stat">0 received · 0 stored</div>
+          </button>
+          <button class="stage-node" onclick="selectStage(1, this)">
+            <div class="kpi-label">Stage 02</div>
+            <strong>Rolling Window Aggregates</strong>
+            <div class="kpi-sub" id="stage1-stat">0 evaluated · 7d / 30d</div>
+          </button>
+          <button class="stage-node" onclick="selectStage(2, this)">
+            <div class="kpi-label">Stage 03</div>
+            <strong>YAML Rule Evaluation</strong>
+            <div class="kpi-sub" id="stage2-stat">0 alerts</div>
+          </button>
+          <button class="stage-node" onclick="selectStage(3, this)">
+            <div class="kpi-label">Stage 04</div>
+            <strong>Alert &amp; Case Routing</strong>
+            <div class="kpi-sub" id="stage3-stat">0 cases · 0 open</div>
+          </button>
+        </div>
+        <div class="card" id="stage-detail"></div>
+      </section>
+
+      <!-- VIEW 3: RULES & BACKTEST -->
+      <section id="view-rules" class="view">
+        <div class="split">
+          <div class="card">
+            <h3>Active Rules (Plain-English View)</h3>
+            <div id="rules-list"></div>
+            <hr style="border:0;border-top:1px solid var(--border);margin:16px 0;" />
+            <h3>Create New Immutable Rule</h3>
+            <div style="display:grid;gap:8px;">
+              <select id="builder-typology" onchange="applyTypologyTemplate()"></select>
+              <input id="builder-name" placeholder="Rule Name" />
+              <input id="builder-id" placeholder="Optional RULE_ID (auto-generated if blank)" />
+              <div style="display:flex;gap:8px;">
+                <select id="builder-severity"><option>HIGH</option><option>CRITICAL</option><option>MEDIUM</option><option>LOW</option></select>
+                <select id="builder-mode"><option value="ACTIVE">Active — Creates Cases (ACTIVE)</option><option value="SHADOW">Shadow — Log Only (SHADOW)</option></select>
+              </div>
+              <div class="kpi-sub" id="builder-hint"></div>
+              <button class="btn btn-primary" onclick="openRuleApprovalModal()">Create Rule</button>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Ruleset YAML Audit View &amp; Safe Backtest</h3>
+            <textarea id="rules-yaml-box" rows="16" style="width:100%;" class="mono" readonly></textarea>
+            <div style="margin-top:10px;display:flex;gap:10px;align-items:center;">
+              <button class="btn btn-primary" onclick="runBacktest()">Run Backtest</button>
+              <span class="kpi-sub">Runs in isolated :memory: DB without changing live cases.</span>
+            </div>
+            <pre id="backtest-result" class="mono" style="background:#f8fafc;padding:10px;border-radius:8px;font-size:12px;"></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: QUARANTINE & API -->
+      <section id="view-quarantine" class="view">
+        <div class="split" style="margin-bottom:16px;">
+          <div class="card">
+            <h3>Live Ingestion API Tester</h3>
+            <textarea id="ingest-json-box" rows="10" style="width:100%;" class="mono"></textarea>
+            <div style="margin-top:10px;display:flex;gap:8px;">
+              <button class="btn btn-primary" onclick="sendCustomIngest()">Send Payload</button>
+              <button class="btn" onclick="sendCustomIngest()">Replay Duplicate Batch</button>
+              <a class="btn" href="/docs" target="_blank" style="text-decoration:none;">Swagger /docs</a>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Last API Response Summary</h3>
+            <pre id="ingest-summary-box" class="mono" style="background:#f8fafc;padding:12px;border-radius:8px;font-size:12px;">No manual ingest sent yet.</pre>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Quarantined Malformed Rows (<span id="q-table-count">0</span>)</h3>
+          <table>
+            <thead>
+              <tr><th>Tx ID</th><th>Rejection Reason</th><th>Raw Payload</th><th>Quarantined At</th></tr>
+            </thead>
+            <tbody id="quarantine-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- CASE DOSSIER SLIDE-OVER DRAWER -->
+  <div class="backdrop" id="drawer-backdrop" onclick="if(event.target===this) closeDrawer()">
+    <div class="drawer">
+      <div style="display:flex;justify-content:space-between;align-items:start;">
+        <div>
+          <h2 id="drawer-title" style="margin:0 0 4px;">Case Dossier</h2>
+          <div class="kpi-sub mono" id="drawer-sub"></div>
+        </div>
+        <button class="btn" onclick="closeDrawer()">×</button>
+      </div>
+      <div class="tabs">
+        <button class="active" onclick="switchDrawerTab(0, this)">Triage &amp; Disposition</button>
+        <button onclick="switchDrawerTab(1, this)">Rule Evidence</button>
+        <button onclick="switchDrawerTab(2, this)">Transactions</button>
+      </div>
+      <div id="drawer-tab-0"></div>
+      <div id="drawer-tab-1" style="display:none;"></div>
+      <div id="drawer-tab-2" style="display:none;"></div>
+    </div>
+  </div>
+
+  <!-- RULE APPROVAL MODAL -->
+  <div class="modal-bg" id="rule-modal">
+    <div class="modal">
+      <h3>Confirm Ruleset Update</h3>
+      <p style="font-size:13px;color:var(--muted);">Saving a new immutable rule updates <code>rules.yaml</code> and changes the active SHA-256 <code>ruleset_hash</code>.</p>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+        <button class="btn" onclick="document.getElementById('rule-modal').classList.remove('open')">Cancel</button>
+        <button class="btn btn-primary" onclick="confirmCreateRule()">Approve &amp; Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const LABELS = {
+      gt: "Greater than (>)", gte: "Greater than or equal (>=)", lt: "Less than (<)",
+      lte: "Less than or equal (<=)", eq: "Equals (==)", neq: "Not equals (!=)",
+      in: "In list", not_in: "Not in list",
+      IN: "Inbound", INBOUND: "Inbound", OUT: "Outbound", OUTBOUND: "Outbound",
+      CASH: "Cash (CASH)", WIRE: "Wire Transfer (WIRE)", ACH: "ACH Transfer (ACH)", CARD: "Card (CARD)",
+      ACTIVE: "Active — Creates Cases (ACTIVE)", SHADOW: "Shadow — Log Only (SHADOW)",
+      OPEN: "Open", IN_REVIEW: "In Review", CLOSED: "Closed",
+      CLOSED_NO_ACTION: "Closed — No Action", SAR_ESCALATED: "Escalated — SAR Filing", FALSE_POSITIVE: "False Positive",
+      KP: "North Korea (KP)", IR: "Iran (IR)", MM: "Myanmar (MM)", SY: "Syria (SY)",
+      RU: "Russia (RU)", BY: "Belarus (BY)", CU: "Cuba (CU)", AF: "Afghanistan (AF)",
+      US: "United States (US)", GB: "United Kingdom (GB)", CA: "Canada (CA)", DE: "Germany (DE)", SG: "Singapore (SG)", JP: "Japan (JP)"
+    };
+    const t = (code) => LABELS[code] || code || "—";
+    let statusFilter = "";
+    let currentCase = null;
+    let schemaCache = null;
+
+    function switchView(name) {
+      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+      document.getElementById("view-" + name).classList.add("active");
+      document.querySelectorAll(".nav button").forEach(b => b.classList.toggle("active", b.dataset.view === name));
+      const titles = { cases: "Case Queue", pipeline: "Pipeline Flow", rules: "Rules & Backtest", quarantine: "Quarantine & API" };
+      document.getElementById("crumb-title").textContent = titles[name];
+      if (name === "quarantine") loadQuarantine();
+      if (name === "rules") loadRules();
+    }
+
+    async function loadOverview() {
+      const ov = await (await fetch("/overview")).json();
+      document.getElementById("nav-case-count").textContent = ov.active_cases;
+      document.getElementById("nav-q-count").textContent = ov.quarantined_count;
+      document.getElementById("footer-version").textContent = "Version: " + ov.ruleset_version;
+      document.getElementById("footer-hash").textContent = "Hash: " + ov.ruleset_hash.slice(0, 12) + "...";
+      document.getElementById("footer-customers").textContent = "Customers: " + ov.monitored_customers;
+
+      document.getElementById("stage0-stat").textContent = `${ov.transactions_evaluated + ov.quarantined_count} received · ${ov.transactions_evaluated} stored`;
+      document.getElementById("stage1-stat").textContent = `${ov.transactions_evaluated} evaluated · 7d / 30d`;
+      document.getElementById("stage2-stat").textContent = `${ov.alerts_generated} alerts · ${ov.ruleset_version}`;
+      document.getElementById("stage3-stat").textContent = `${ov.active_cases + ov.closed_cases} cases · ${ov.open_cases} open`;
+
+      if (!ov.has_run) {
+        ["kpi-tx", "kpi-alerts", "kpi-cases", "kpi-sar"].forEach(id => document.getElementById(id).textContent = "—");
+        return;
+      }
+      document.getElementById("kpi-tx").textContent = ov.transactions_evaluated.toLocaleString();
+      document.getElementById("kpi-tx-sub").textContent = `${ov.monitored_customers} monitored customers`;
+      document.getElementById("kpi-alerts").textContent = ov.alerts_generated.toLocaleString();
+      document.getElementById("kpi-alerts-sub").textContent = `Quarantined: ${ov.quarantined_count}`;
+      document.getElementById("kpi-cases").textContent = ov.active_cases.toLocaleString();
+      document.getElementById("kpi-cases-sub").textContent = `Open: ${ov.open_cases} · In Review: ${ov.in_review_cases}`;
+      document.getElementById("kpi-sar").textContent = ov.sar_escalations.toLocaleString();
+      document.getElementById("kpi-sar-sub").textContent = `Closed total: ${ov.closed_cases}`;
+    }
+
+    function setStatusFilter(val, btn) {
+      statusFilter = val;
+      document.querySelectorAll(".toolbar .pill").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      loadCases();
+    }
+
+    async function loadCases() {
+      const params = new URLSearchParams();
+      if (statusFilter) params.set("status", statusFilter);
+      const search = document.getElementById("search-input").value.trim();
+      const typology = document.getElementById("typology-filter").value;
+      if (search) params.set("search", search);
+      if (typology) params.set("typology", typology);
+
+      const data = await (await fetch("/cases?" + params.toString())).json();
+      const tbody = document.getElementById("cases-tbody");
+      if (!data.cases.length) {
+        tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);">No cases match the current filter. Click Run Pipeline to generate data.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = data.cases.map(c => `
+        <tr class="clickable" onclick="openCase('${c.case_id}')">
+          <td class="mono"><span class="sev sev-${c.severity}">${c.severity}</span> ${c.case_id}</td>
+          <td class="mono">${c.customer_id}</td>
+          <td>${c.typologies.join(", ") || "—"}</td>
+          <td class="mono">${c.alert_count}</td>
+          <td class="mono">$${Number(c.flagged_volume).toLocaleString()}</td>
+          <td>${c.assignee || "Unassigned"}</td>
+          <td>${t(c.status)}${c.disposition ? " · " + t(c.disposition) : ""}</td>
+          <td class="mono">${(c.last_alert_at || "").slice(0, 19).replace("T", " ")}</td>
+        </tr>
+      `).join("");
+    }
+
+    async function openCase(caseId) {
+      currentCase = await (await fetch(`/cases/${caseId}`)).json();
+      document.getElementById("drawer-title").textContent = `${currentCase.case_id} · ${currentCase.severity}`;
+      document.getElementById("drawer-sub").textContent = `${currentCase.customer_id} · ${currentCase.alerts.length} alerts`;
+      renderDrawerTabs();
+      switchDrawerTab(0, document.querySelector(".tabs button"));
+      document.getElementById("drawer-backdrop").classList.add("open");
+    }
+
+    function closeDrawer() { document.getElementById("drawer-backdrop").classList.remove("open"); }
+
+    function switchDrawerTab(idx, btn) {
+      document.querySelectorAll(".tabs button").forEach((b, i) => b.classList.toggle("active", i === idx));
+      [0, 1, 2].forEach(i => document.getElementById("drawer-tab-" + i).style.display = i === idx ? "block" : "none");
+    }
+
+    function renderDrawerTabs() {
+      const c = currentCase;
+      document.getElementById("drawer-tab-0").innerHTML = `
+        <h4>Why this case was opened</h4>
+        ${c.alerts.map(a => `
+          <div class="card" style="margin-bottom:8px;">
+            <strong>${a.rule_id}</strong> · Trigger <span class="mono">${a.tx_id}</span>
+            <div class="kpi-sub">${a.evidence.contributing_tx_ids.length} contributing tx · ${a.created_at.slice(0,19)}</div>
+          </div>
+        `).join("")}
+        <h4>Analyst Disposition</h4>
+        <div style="display:grid;gap:8px;">
+          <select id="disp-status">
+            <option value="OPEN" ${c.status==="OPEN"?"selected":""}>Open</option>
+            <option value="IN_REVIEW" ${c.status==="IN_REVIEW"?"selected":""}>In Review</option>
+            <option value="CLOSED" ${c.status==="CLOSED"?"selected":""}>Closed</option>
+          </select>
+          <input id="disp-assignee" placeholder="Assignee" value="${c.assignee || ""}" />
+          <select id="disp-code">
+            <option value="">Pending decision</option>
+            <option value="CLOSED_NO_ACTION" ${c.disposition==="CLOSED_NO_ACTION"?"selected":""}>Closed — No Action</option>
+            <option value="SAR_ESCALATED" ${c.disposition==="SAR_ESCALATED"?"selected":""}>Escalated — SAR Filing</option>
+            <option value="FALSE_POSITIVE" ${c.disposition==="FALSE_POSITIVE"?"selected":""}>False Positive</option>
+          </select>
+          <textarea id="disp-notes" rows="3" placeholder="Investigation notes">${c.notes || ""}</textarea>
+          <button class="btn btn-primary" onclick="saveCaseDisposition('${c.case_id}')">Save Disposition</button>
+        </div>
+      `;
+
+      document.getElementById("drawer-tab-1").innerHTML = c.alerts.map(a => `
+        <div class="card" style="margin-bottom:12px;">
+          <div class="mono"><strong>${a.alert_id}</strong> · Trigger ${a.tx_id}</div>
+          <table>
+            <thead><tr><th>Signal / Field</th><th>Operator</th><th>Threshold</th><th>Observed</th></tr></thead>
+            <tbody>
+              ${a.evidence.rule_conditions.map(cond => `
+                <tr>
+                  <td class="mono">${cond.field}</td>
+                  <td>${t(cond.op)}</td>
+                  <td class="mono">${Array.isArray(cond.value) ? cond.value.map(t).join(", ") : cond.value}</td>
+                  <td class="mono"><strong>${a.evidence.evaluated_metrics[cond.field]}</strong></td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+          <details style="margin-top:8px;"><summary>Raw evidence_json</summary><pre class="mono" style="font-size:11px;overflow:auto;">${JSON.stringify(a.evidence, null, 2)}</pre></details>
+        </div>
+      `).join("");
+
+      document.getElementById("drawer-tab-2").innerHTML = `
+        <table>
+          <thead><tr><th>Tx ID</th><th>Timestamp</th><th>Type / Dir</th><th>Country</th><th>Amount</th><th>Connected Rule</th></tr></thead>
+          <tbody>
+            ${c.customer_transactions.map(tx => `
+              <tr>
+                <td class="mono">${tx.tx_id}</td>
+                <td class="mono">${tx.timestamp.slice(0,19)}</td>
+                <td>${t(tx.tx_type)} · ${t(tx.direction)}</td>
+                <td>${t(tx.country)}</td>
+                <td class="mono">$${Number(tx.amount).toLocaleString()}</td>
+                <td class="mono">${tx.connected_rule || "—"}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+
+    async function saveCaseDisposition(caseId) {
+      const resp = await fetch(`/cases/${caseId}`, {
+        method: "PATCH",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          status: document.getElementById("disp-status").value,
+          assignee: document.getElementById("disp-assignee").value || null,
+          disposition: document.getElementById("disp-code").value || null,
+          notes: document.getElementById("disp-notes").value || null
+        })
+      });
+      if (!resp.ok) {
+        alert((await resp.json()).detail);
+        return;
+      }
+      closeDrawer();
+      await refreshAll();
+    }
+
+    async function loadRules() {
+      const data = await (await fetch("/rules")).json();
+      document.getElementById("rules-yaml-box").value = data.rules_yaml;
+      const sel = document.getElementById("typology-filter");
+      sel.innerHTML = '<option value="">All Typologies</option>' + data.ruleset.map(r => `<option value="${r.rule_id}">${r.rule_id}</option>`).join("");
+      document.getElementById("rules-list").innerHTML = data.ruleset.map(r => `
+        <div class="card" style="margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><strong>${r.name}</strong> <span class="mono">(${r.rule_id})</span> <span class="sev sev-${r.severity}">${r.severity}</span></div>
+            <button class="btn" onclick="toggleRule('${r.rule_id}')">${r.enabled ? "Enabled" : "Disabled"}</button>
+          </div>
+          <div class="kpi-sub" style="margin-top:6px;">${r.conditions.map(c => `${c.field} ${t(c.op)} ${c.value}`).join(" · ")}</div>
+        </div>
+      `).join("");
+      if (!schemaCache) {
+        schemaCache = await (await fetch("/api/rules/schema")).json();
+        document.getElementById("builder-typology").innerHTML = schemaCache.typologies.map(k => `<option value="${k}">${schemaCache.topology_profiles[k].label}</option>`).join("");
+        applyTypologyTemplate();
+      }
+    }
+
+    function applyTypologyTemplate() {
+      if (!schemaCache) return;
+      const key = document.getElementById("builder-typology").value;
+      const prof = schemaCache.topology_profiles[key];
+      document.getElementById("builder-name").value = prof.example_name;
+      document.getElementById("builder-severity").value = prof.default_severity;
+      document.getElementById("builder-hint").textContent = `${prof.illustrative_threshold} · ${prof.key_caveat}`;
+    }
+
+    async function toggleRule(ruleId) {
+      await fetch(`/api/rules/${ruleId}/toggle`, { method: "PATCH" });
+      await loadRules();
+      await loadOverview();
+    }
+
+    function openRuleApprovalModal() { document.getElementById("rule-modal").classList.add("open"); }
+
+    async function confirmCreateRule() {
+      const prof = schemaCache.topology_profiles[document.getElementById("builder-typology").value];
+      const resp = await fetch("/api/rules", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          rule_id: document.getElementById("builder-id").value.trim() || null,
+          name: document.getElementById("builder-name").value.trim(),
+          severity: document.getElementById("builder-severity").value,
+          mode: document.getElementById("builder-mode").value,
+          logic: prof.default_logic,
+          conditions: prof.default_conditions
+        })
+      });
+      document.getElementById("rule-modal").classList.remove("open");
+      if (!resp.ok) { alert((await resp.json()).detail); return; }
+      await loadRules();
+      await loadOverview();
+    }
+
+    async function runBacktest() {
+      const resp = await fetch("/backtest", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ rules_yaml: document.getElementById("rules-yaml-box").value })
+      });
+      document.getElementById("backtest-result").textContent = JSON.stringify(await resp.json(), null, 2);
+    }
+
+    async function loadQuarantine() {
+      const data = await (await fetch("/quarantine")).json();
+      document.getElementById("q-table-count").textContent = data.rows.length;
+      document.getElementById("quarantine-tbody").innerHTML = data.rows.map(r => `
+        <tr>
+          <td class="mono">${r.tx_id || "—"}</td>
+          <td style="color:var(--critical);font-weight:600;">${r.error_reason}</td>
+          <td class="mono" style="font-size:11px;">${r.raw_payload}</td>
+          <td class="mono">${r.quarantined_at.slice(0,19)}</td>
+        </tr>
+      `).join("");
+    }
+
+    async function sendCustomIngest() {
+      const payload = JSON.parse(document.getElementById("ingest-json-box").value);
+      const resp = await fetch("/ingest", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ transactions: payload })
+      });
+      document.getElementById("ingest-summary-box").textContent = JSON.stringify(await resp.json(), null, 2);
+      await refreshAll();
+      await loadQuarantine();
+    }
+
+    async function runSyntheticPipeline() {
+      const btn = document.getElementById("run-pipeline-btn");
+      btn.disabled = true; btn.textContent = "Running...";
+      await fetch("/ingest/synthetic", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ total_rows: 5000, seed: 42 })
+      });
+      btn.disabled = false; btn.textContent = "Run Pipeline";
+      await refreshAll();
+    }
+
+    const STAGES = [
+      { title: "Stage 01: Ingest, Normalize & Quarantine", input: "Raw JSON/CSV transaction rows", output: "UTC-normalized rows in transactions; bad rows in quarantined_transactions", guarantee: "Timezone-naive or negative rows never halt valid rows." },
+      { title: "Stage 02: Rolling Window Aggregates", input: "transactions indexed by (customer_id, timestamp)", output: "count_7d, sum_7d, ratio_7d, dormancy_days, baseline_ratio", guarantee: "Parameterized SQL queries [T - window_days, T] inclusive." },
+      { title: "Stage 03: YAML Rule Evaluation", input: "rules.yaml with SHA-256 ruleset_hash", output: "Idempotent alerts with audit-proof evidence_json", guarantee: "Disabled rules skip evaluation; duplicate alert_ids are ignored." },
+      { title: "Stage 04: Alert & Case Routing", input: "Unlinked ACTIVE alerts", output: "Customer cases ranked by SEVERITY_RANK", guarantee: "CLOSED cases never auto-reopen; closing requires disposition." }
+    ];
+
+    function selectStage(idx, btn) {
+      document.querySelectorAll(".stage-node").forEach(n => n.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      const s = STAGES[idx];
+      document.getElementById("stage-detail").innerHTML = `
+        <h3 style="margin-top:0;">${s.title}</h3>
+        <p><strong>Input Contract:</strong> ${s.input}</p>
+        <p><strong>Output Artifact:</strong> ${s.output}</p>
+        <p><strong>Key Guarantee:</strong> ${s.guarantee}</p>
+      `;
+    }
+
+    document.getElementById("ingest-json-box").value = JSON.stringify([
+      { tx_id: "TX-TEST-1", customer_id: "CUST-TEST-1", timestamp: "2026-12-01T12:00:00Z", tx_type: "WIRE", amount: 62000, direction: "OUT", channel: "WIRE", country: "IR" },
+      { tx_id: "TX-TEST-BAD", customer_id: "CUST-TEST-2", timestamp: "2026-12-01T12:00:00", tx_type: "CASH", amount: -10, direction: "IN", channel: "CASH" }
+    ], null, 2);
+
+    async function refreshAll() {
+      await loadOverview();
+      await loadCases();
+      await loadRules();
+    }
+    selectStage(0, document.querySelector(".stage-node"));
+    refreshAll();
+  </script>
+</body>
+</html>
