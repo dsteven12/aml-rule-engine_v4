@@ -70,8 +70,14 @@ def _normalize_rule(raw_rule: dict[str, Any]) -> dict[str, Any]:
         "logic": logic,
         "conditions": normalized_conditions,
     }
-    if "window_days" in raw_rule:
+    if "window_days" in raw_rule and raw_rule["window_days"] is not None:
         normalized["window_days"] = int(raw_rule["window_days"])
+    if "window_hours" in raw_rule and raw_rule["window_hours"] is not None:
+        normalized["window_hours"] = int(raw_rule["window_hours"])
+    if "short_window_hours" in raw_rule and raw_rule["short_window_hours"] is not None:
+        normalized["short_window_hours"] = int(raw_rule["short_window_hours"])
+    if "baseline_days" in raw_rule and raw_rule["baseline_days"] is not None:
+        normalized["baseline_days"] = int(raw_rule["baseline_days"])
     if "aggregate_filters" in raw_rule and raw_rule["aggregate_filters"] is not None:
         normalized["aggregate_filters"] = dict(raw_rule["aggregate_filters"])
     return normalized

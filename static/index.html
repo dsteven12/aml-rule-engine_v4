@@ -384,7 +384,7 @@
 
   <!-- CREATE RULE MODAL -->
   <div class="modal-bg" id="create-rule-modal">
-    <div class="modal">
+    <div class="modal" style="width:min(640px, 95vw);max-height:90vh;overflow-y:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
         <h3 style="margin:0;">Create New Immutable Rule</h3>
         <button class="btn" onclick="document.getElementById('create-rule-modal').classList.remove('open')">×</button>
@@ -396,6 +396,20 @@
         <div style="display:flex;gap:8px;">
           <select id="builder-severity" style="flex:1;"><option>HIGH</option><option>CRITICAL</option><option>MEDIUM</option><option>LOW</option></select>
           <select id="builder-mode" style="flex:1;"><option value="ACTIVE">Active — Creates Cases (ACTIVE)</option><option value="SHADOW">Shadow — Log Only (SHADOW)</option></select>
+          <select id="builder-logic" style="flex:1;"><option value="ALL">ALL conditions</option><option value="ANY">ANY condition</option></select>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;">
+          <div><label class="kpi-label">Window Days</label><input id="builder-win-days" type="number" min="0" placeholder="e.g. 7" style="width:100%;" /></div>
+          <div><label class="kpi-label">Window Hours</label><input id="builder-win-hours" type="number" min="0" placeholder="e.g. 48 or 120" style="width:100%;" /></div>
+          <div><label class="kpi-label">Short Win (h)</label><input id="builder-short-hours" type="number" min="0" placeholder="e.g. 24" style="width:100%;" /></div>
+          <div><label class="kpi-label">Baseline Days</label><input id="builder-base-days" type="number" min="0" placeholder="e.g. 30 or 90" style="width:100%;" /></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span class="kpi-label">Conditions &amp; Thresholds</span>
+            <button class="btn" type="button" onclick="addConditionRow()">+ Add Condition</button>
+          </div>
+          <div id="builder-conditions" style="display:grid;gap:6px;"></div>
         </div>
         <div class="kpi-sub" id="builder-hint"></div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px;">
@@ -670,7 +684,44 @@
       const prof = schemaCache.topology_profiles[key];
       document.getElementById("builder-name").value = prof.example_name;
       document.getElementById("builder-severity").value = prof.default_severity;
+      document.getElementById("builder-logic").value = prof.default_logic || "ALL";
+      document.getElementById("builder-win-days").value = prof.window_days || "";
+      document.getElementById("builder-win-hours").value = prof.window_hours || "";
+      document.getElementById("builder-short-hours").value = prof.short_window_hours || "";
+      document.getElementById("builder-base-days").value = prof.baseline_days || "";
       document.getElementById("builder-hint").textContent = `${prof.illustrative_threshold} · ${prof.key_caveat}`;
+      const container = document.getElementById("builder-conditions");
+      container.innerHTML = "";
+      prof.default_conditions.forEach(c => addConditionRow(c));
+    }
+
+    function addConditionRow(cond = { field: "amount", op: "gte", value: "" }) {
+      const container = document.getElementById("builder-conditions");
+      const row = document.createElement("div");
+      row.className = "cond-edit-row";
+      row.style.cssText = "display:grid;grid-template-columns:1.2fr 1.2fr 1fr auto;gap:6px;align-items:center;";
+      const valStr = Array.isArray(cond.value) ? cond.value.join(", ") : (cond.value ?? "");
+      const ops = ["gt","gte","lt","lte","eq","neq","in","not_in"].map(
+        op => `<option value="${op}" ${cond.op===op?"selected":""}>${t(op)}</option>`
+      ).join("");
+      row.innerHTML = `
+        <input class="cond-field mono" value="${cond.field || ""}" placeholder="field" />
+        <select class="cond-op">${ops}</select>
+        <input class="cond-val mono" value="${valStr}" placeholder="value" />
+        <button class="btn" type="button" onclick="this.parentElement.remove()">×</button>
+      `;
+      container.appendChild(row);
+    }
+
+    function parseConditionValue(raw, op) {
+      const trimmed = raw.trim();
+      if (op === "in" || op === "not_in") {
+        return trimmed.split(",").map(s => s.trim()).filter(Boolean);
+      }
+      if (trimmed !== "" && !isNaN(Number(trimmed))) {
+        return Number(trimmed);
+      }
+      return trimmed;
     }
 
     async function toggleRule(ruleId) {
@@ -685,7 +736,18 @@
     }
 
     async function confirmCreateRule() {
-      const prof = schemaCache.topology_profiles[document.getElementById("builder-typology").value];
+      const conditions = Array.from(document.querySelectorAll("#builder-conditions .cond-edit-row")).map(row => {
+        const field = row.querySelector(".cond-field").value.trim();
+        const op = row.querySelector(".cond-op").value;
+        const rawVal = row.querySelector(".cond-val").value;
+        return { field, op, value: parseConditionValue(rawVal, op) };
+      }).filter(c => c.field);
+
+      const numOrNull = id => {
+        const v = document.getElementById(id).value.trim();
+        return v ? Number(v) : null;
+      };
+
       const resp = await fetch("/api/rules", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
@@ -694,8 +756,12 @@
           name: document.getElementById("builder-name").value.trim(),
           severity: document.getElementById("builder-severity").value,
           mode: document.getElementById("builder-mode").value,
-          logic: prof.default_logic,
-          conditions: prof.default_conditions
+          logic: document.getElementById("builder-logic").value,
+          window_days: numOrNull("builder-win-days"),
+          window_hours: numOrNull("builder-win-hours"),
+          short_window_hours: numOrNull("builder-short-hours"),
+          baseline_days: numOrNull("builder-base-days"),
+          conditions
         })
       });
       document.getElementById("rule-modal").classList.remove("open");
