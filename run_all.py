@@ -49,12 +49,13 @@ def run_pipeline(
 
 
 def main() -> None:
-    """Parse CLI arguments and run the AML pipeline."""
+    """Parse CLI arguments and run the AML pipeline or start the web server."""
     parser = argparse.ArgumentParser(description="Run the AML Transaction Monitoring Engine.")
     parser.add_argument("--db", default="aml.db", help="SQLite database path.")
     parser.add_argument("--rules", default="rules.yaml", help="YAML ruleset path.")
     parser.add_argument("--rows", type=int, default=5000, help="Synthetic batch size.")
     parser.add_argument("--seed", type=int, default=42, help="Deterministic random seed.")
+    parser.add_argument("--serve", action="store_true", help="Run tests, seed DB, and start FastAPI.")
     args = parser.parse_args()
 
     summary = run_pipeline(
@@ -64,6 +65,14 @@ def main() -> None:
         seed=args.seed,
     )
     print(json.dumps(summary, indent=2))
+
+    if args.serve:
+        import subprocess
+        import sys
+        import uvicorn
+
+        subprocess.run([sys.executable, "-m", "pytest", "-v"], check=True)
+        uvicorn.run("api:app", host="127.0.0.1", port=8000, reload=False)
 
 
 if __name__ == "__main__":
