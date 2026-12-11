@@ -1,0 +1,87 @@
+# AML Transaction Monitoring Ruleset
+#
+# Plain-English Operator Legend:
+#   gt     : greater than (>)
+#   gte    : greater than or equal to (>=)
+#   lt     : less than (<)
+#   lte    : less than or equal to (<=)
+#   eq     : equal to (==)
+#   neq    : not equal to (!=)
+#   in     : value is inside the target list
+#   not_in : value is not inside the target list
+#
+# Logic:
+#   ALL    : every condition must pass
+#   ANY    : at least one condition must pass
+
+rules:
+  - rule_id: R_STRUCTURING_7D
+    name: Cash Structuring (7-Day Rolling Window)
+    severity: HIGH
+    enabled: true
+    mode: ACTIVE
+    logic: ALL
+    window_days: 7
+    aggregate_filters:
+      tx_type: CASH
+      direction: IN
+      amount_lt: 10000
+    conditions:
+      - field: tx_type
+        op: eq
+        value: CASH
+      - field: direction
+        op: eq
+        value: IN
+      - field: amount
+        op: lt
+        value: 10000
+      - field: count_7d
+        op: gte
+        value: 3
+      - field: sum_7d
+        op: gte
+        value: 15000
+
+  - rule_id: R_HIGH_VALUE_WIRE
+    name: High-Value Wire Transfer
+    severity: HIGH
+    enabled: true
+    mode: ACTIVE
+    logic: ALL
+    conditions:
+      - field: tx_type
+        op: eq
+        value: WIRE
+      - field: amount
+        op: gte
+        value: 50000
+
+  - rule_id: R_HIGH_RISK_COUNTRY
+    name: High-Risk Jurisdiction Activity
+    severity: CRITICAL
+    enabled: true
+    mode: ACTIVE
+    logic: ALL
+    conditions:
+      - field: country
+        op: in
+        value:
+          - IR
+          - KP
+          - SY
+          - MM
+
+  - rule_id: R_DORMANT_REACTIVATION
+    name: Dormant Account Reactivation
+    severity: MEDIUM
+    enabled: true
+    mode: ACTIVE
+    logic: ALL
+    conditions:
+      - field: dormancy_days
+        op: gte
+        value: 90
+      - field: amount
+        op: gte
+        value: 10000
