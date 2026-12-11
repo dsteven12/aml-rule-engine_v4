@@ -113,21 +113,52 @@
       color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent;
     }
     .tabs button.active { color: var(--ink); border-bottom-color: var(--ink); }
-    .stage-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+    .stage-box {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 16px; margin-bottom: 16px;
+    }
+    .stage-row {
+      display: grid; grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr;
+      gap: 10px; align-items: center;
+    }
+    .stage-arrow { color: var(--muted); font-size: 16px; font-weight: 600; text-align: center; }
     .stage-node {
       border: 1px solid var(--border); background: var(--surface); border-radius: 10px;
-      padding: 14px; cursor: pointer; text-align: left;
+      padding: 16px; cursor: pointer; text-align: left; color: var(--ink);
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
     }
-    .stage-node.active { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+    .stage-node.active { background: #0f172a; color: #ffffff; border-color: #0f172a; }
+    .stage-node.active .kpi-label, .stage-node.active .kpi-sub { color: #cbd5e1; }
+    .focus-grid { display: grid; grid-template-columns: 1fr 1.6fr; gap: 24px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+    .code-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+    .code-box {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; font-size: 11.5px; line-height: 1.45; overflow-x: auto; margin: 4px 0 0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .seg-toggle {
+      display: inline-flex; background: #f1f5f9; border: 1px solid var(--border);
+      border-radius: 8px; padding: 3px; gap: 2px;
+    }
+    .seg-toggle button {
+      border: 0; background: transparent; padding: 6px 12px; border-radius: 6px;
+      font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer;
+    }
+    .seg-toggle button.active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(15,23,42,0.08); }
+    .cond-block {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 6px;
+      padding: 8px 10px; font-size: 12px; line-height: 1.5; white-space: pre-line;
+    }
     .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     .modal-bg {
       position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); display: none;
       align-items: center; justify-content: center; z-index: 60;
     }
     .modal-bg.open { display: flex; }
-    .modal { background: var(--surface); border-radius: 12px; padding: 20px; width: min(460px, 92vw); }
+    .modal { background: var(--surface); border-radius: 12px; padding: 20px; width: min(500px, 92vw); }
     @media (max-width: 960px) {
-      .kpi-grid, .stage-row, .split { grid-template-columns: 1fr; }
+      .kpi-grid, .stage-row, .split, .focus-grid, .code-pair { grid-template-columns: 1fr; }
+      .stage-arrow { display: none; }
     }
   </style>
 </head>
@@ -224,60 +255,79 @@
 
       <!-- VIEW 2: PIPELINE FLOW -->
       <section id="view-pipeline" class="view">
-        <div class="stage-row">
-          <button class="stage-node active" onclick="selectStage(0, this)">
-            <div class="kpi-label">Stage 01</div>
-            <strong>Ingest, Normalize &amp; Quarantine</strong>
-            <div class="kpi-sub" id="stage0-stat">0 received · 0 stored</div>
-          </button>
-          <button class="stage-node" onclick="selectStage(1, this)">
-            <div class="kpi-label">Stage 02</div>
-            <strong>Rolling Window Aggregates</strong>
-            <div class="kpi-sub" id="stage1-stat">0 evaluated · 7d / 30d</div>
-          </button>
-          <button class="stage-node" onclick="selectStage(2, this)">
-            <div class="kpi-label">Stage 03</div>
-            <strong>YAML Rule Evaluation</strong>
-            <div class="kpi-sub" id="stage2-stat">0 alerts</div>
-          </button>
-          <button class="stage-node" onclick="selectStage(3, this)">
-            <div class="kpi-label">Stage 04</div>
-            <strong>Alert &amp; Case Routing</strong>
-            <div class="kpi-sub" id="stage3-stat">0 cases · 0 open</div>
-          </button>
+        <div style="margin-bottom:14px;">
+          <h2 style="margin:0 0 4px;font-size:20px;">Decision Pipeline Architecture</h2>
+          <div class="kpi-sub">Select a stage node to inspect its live throughput, data boundary, and AML behavior.</div>
+        </div>
+        <div class="stage-box">
+          <div class="stage-row">
+            <button class="stage-node active" onclick="selectStage(0, this)">
+              <div class="kpi-label">Stage 01</div>
+              <strong style="display:block;margin:4px 0 8px;">Ingest, Normalize &amp; Quarantine</strong>
+              <div class="kpi-sub mono" id="stage0-stat">0 received · 0 stored</div>
+            </button>
+            <div class="stage-arrow">→</div>
+            <button class="stage-node" onclick="selectStage(1, this)">
+              <div class="kpi-label">Stage 02</div>
+              <strong style="display:block;margin:4px 0 8px;">Rolling Window Aggregates</strong>
+              <div class="kpi-sub mono" id="stage1-stat">0 evaluated · 7d / 30d</div>
+            </button>
+            <div class="stage-arrow">→</div>
+            <button class="stage-node" onclick="selectStage(2, this)">
+              <div class="kpi-label">Stage 03</div>
+              <strong style="display:block;margin:4px 0 8px;">YAML Rule Evaluation</strong>
+              <div class="kpi-sub mono" id="stage2-stat">0 alerts</div>
+            </button>
+            <div class="stage-arrow">→</div>
+            <button class="stage-node" onclick="selectStage(3, this)">
+              <div class="kpi-label">Stage 04</div>
+              <strong style="display:block;margin:4px 0 8px;">Alert &amp; Case Routing</strong>
+              <div class="kpi-sub mono" id="stage3-stat">0 cases · 0 open</div>
+            </button>
+          </div>
         </div>
         <div class="card" id="stage-detail"></div>
       </section>
 
       <!-- VIEW 3: RULES & BACKTEST -->
       <section id="view-rules" class="view">
-        <div class="split">
-          <div class="card">
-            <h3>Active Rules (Plain-English View)</h3>
-            <div id="rules-list"></div>
-            <hr style="border:0;border-top:1px solid var(--border);margin:16px 0;" />
-            <h3>Create New Immutable Rule</h3>
-            <div style="display:grid;gap:8px;">
-              <select id="builder-typology" onchange="applyTypologyTemplate()"></select>
-              <input id="builder-name" placeholder="Rule Name" />
-              <input id="builder-id" placeholder="Optional RULE_ID (auto-generated if blank)" />
-              <div style="display:flex;gap:8px;">
-                <select id="builder-severity"><option>HIGH</option><option>CRITICAL</option><option>MEDIUM</option><option>LOW</option></select>
-                <select id="builder-mode"><option value="ACTIVE">Active — Creates Cases (ACTIVE)</option><option value="SHADOW">Shadow — Log Only (SHADOW)</option></select>
-              </div>
-              <div class="kpi-sub" id="builder-hint"></div>
-              <button class="btn btn-primary" onclick="openRuleApprovalModal()">Create Rule</button>
-            </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+          <div>
+            <h2 style="margin:0 0 4px;font-size:20px;">Rules Configuration &amp; Impact Backtest</h2>
+            <div class="kpi-sub mono" id="rules-subtitle">Active ruleset —</div>
           </div>
-          <div class="card">
-            <h3>Ruleset YAML Audit View &amp; Safe Backtest</h3>
-            <textarea id="rules-yaml-box" rows="16" style="width:100%;" class="mono" readonly></textarea>
-            <div style="margin-top:10px;display:flex;gap:10px;align-items:center;">
-              <button class="btn btn-primary" onclick="runBacktest()">Run Backtest</button>
-              <span class="kpi-sub">Runs in isolated :memory: DB without changing live cases.</span>
+          <div style="display:flex;gap:10px;align-items:center;">
+            <div class="seg-toggle">
+              <button class="active" id="tab-btn-catalog" onclick="switchRulesTab('catalog')">Rule Catalog</button>
+              <button id="tab-btn-yaml" onclick="switchRulesTab('yaml')">YAML Editor &amp; Backtest</button>
             </div>
-            <pre id="backtest-result" class="mono" style="background:#f8fafc;padding:10px;border-radius:8px;font-size:12px;"></pre>
+            <button class="btn btn-primary" onclick="openCreateRuleModal()">+ Create Rule</button>
           </div>
+        </div>
+
+        <div id="rules-subtab-catalog" class="card" style="padding:0;overflow:hidden;">
+          <table>
+            <thead>
+              <tr>
+                <th>Rule</th>
+                <th>Typology</th>
+                <th>Severity</th>
+                <th>Conditions (ALL/ANY)</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="rules-catalog-tbody"></tbody>
+          </table>
+        </div>
+
+        <div id="rules-subtab-yaml" class="card" style="display:none;">
+          <h3 style="margin-top:0;">Ruleset YAML Audit View &amp; Safe Backtest</h3>
+          <textarea id="rules-yaml-box" rows="16" style="width:100%;" class="mono" readonly></textarea>
+          <div style="margin-top:10px;display:flex;gap:10px;align-items:center;">
+            <button class="btn btn-primary" onclick="runBacktest()">Run Backtest</button>
+            <span class="kpi-sub">Runs in isolated :memory: DB without changing live cases.</span>
+          </div>
+          <pre id="backtest-result" class="mono code-box" style="margin-top:12px;"></pre>
         </div>
       </section>
 
@@ -332,6 +382,30 @@
     </div>
   </div>
 
+  <!-- CREATE RULE MODAL -->
+  <div class="modal-bg" id="create-rule-modal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;">Create New Immutable Rule</h3>
+        <button class="btn" onclick="document.getElementById('create-rule-modal').classList.remove('open')">×</button>
+      </div>
+      <div style="display:grid;gap:10px;">
+        <select id="builder-typology" onchange="applyTypologyTemplate()"></select>
+        <input id="builder-name" placeholder="Rule Name" />
+        <input id="builder-id" placeholder="Optional RULE_ID (auto-generated if blank)" />
+        <div style="display:flex;gap:8px;">
+          <select id="builder-severity" style="flex:1;"><option>HIGH</option><option>CRITICAL</option><option>MEDIUM</option><option>LOW</option></select>
+          <select id="builder-mode" style="flex:1;"><option value="ACTIVE">Active — Creates Cases (ACTIVE)</option><option value="SHADOW">Shadow — Log Only (SHADOW)</option></select>
+        </div>
+        <div class="kpi-sub" id="builder-hint"></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px;">
+          <button class="btn" onclick="document.getElementById('create-rule-modal').classList.remove('open')">Cancel</button>
+          <button class="btn btn-primary" onclick="openRuleApprovalModal()">Review &amp; Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- RULE APPROVAL MODAL -->
   <div class="modal-bg" id="rule-modal">
     <div class="modal">
@@ -373,8 +447,12 @@
       if (name === "rules") loadRules();
     }
 
+    let latestOverview = { transactions_evaluated: 0, quarantined_count: 0, alerts_generated: 0, active_cases: 0, open_cases: 0, closed_cases: 0, ruleset_version: "v4" };
+    let currentStageIdx = 0;
+
     async function loadOverview() {
       const ov = await (await fetch("/overview")).json();
+      latestOverview = ov;
       document.getElementById("nav-case-count").textContent = ov.active_cases;
       document.getElementById("nav-q-count").textContent = ov.quarantined_count;
       document.getElementById("footer-version").textContent = "Version: " + ov.ruleset_version;
@@ -385,6 +463,7 @@
       document.getElementById("stage1-stat").textContent = `${ov.transactions_evaluated} evaluated · 7d / 30d`;
       document.getElementById("stage2-stat").textContent = `${ov.alerts_generated} alerts · ${ov.ruleset_version}`;
       document.getElementById("stage3-stat").textContent = `${ov.active_cases + ov.closed_cases} cases · ${ov.open_cases} open`;
+      selectStage(currentStageIdx);
 
       if (!ov.has_run) {
         ["kpi-tx", "kpi-alerts", "kpi-cases", "kpi-sar"].forEach(id => document.getElementById(id).textContent = "—");
@@ -538,20 +617,46 @@
       await refreshAll();
     }
 
+    function switchRulesTab(tab) {
+      document.getElementById("rules-subtab-catalog").style.display = tab === "catalog" ? "block" : "none";
+      document.getElementById("rules-subtab-yaml").style.display = tab === "yaml" ? "block" : "none";
+      document.getElementById("tab-btn-catalog").classList.toggle("active", tab === "catalog");
+      document.getElementById("tab-btn-yaml").classList.toggle("active", tab === "yaml");
+    }
+
+    function openCreateRuleModal() {
+      document.getElementById("create-rule-modal").classList.add("open");
+    }
+
     async function loadRules() {
       const data = await (await fetch("/rules")).json();
-      document.getElementById("rules-yaml-box").value = data.rules_yaml;
+      document.getElementById("rules-yaml-box").value = data.rules_yaml || "";
+      const activeCount = data.ruleset.filter(r => r.enabled).length;
+      document.getElementById("rules-subtitle").textContent =
+        `Active ruleset v${data.ruleset.length} · SHA-256 ${data.ruleset_hash.slice(0, 12)} · ${activeCount} active rules`;
+
       const sel = document.getElementById("typology-filter");
       sel.innerHTML = '<option value="">All Typologies</option>' + data.ruleset.map(r => `<option value="${r.rule_id}">${r.rule_id}</option>`).join("");
-      document.getElementById("rules-list").innerHTML = data.ruleset.map(r => `
-        <div class="card" style="margin-bottom:8px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <div><strong>${r.name}</strong> <span class="mono">(${r.rule_id})</span> <span class="sev sev-${r.severity}">${r.severity}</span></div>
-            <button class="btn" onclick="toggleRule('${r.rule_id}')">${r.enabled ? "Enabled" : "Disabled"}</button>
-          </div>
-          <div class="kpi-sub" style="margin-top:6px;">${r.conditions.map(c => `${c.field} ${t(c.op)} ${c.value}`).join(" · ")}</div>
-        </div>
-      `).join("");
+
+      document.getElementById("rules-catalog-tbody").innerHTML = data.ruleset.map(r => {
+        const condLines = [`logic: ${r.logic}`].concat(
+          r.conditions.map(c => `${c.field} ${c.op} ${Array.isArray(c.value) ? "[" + c.value.join(", ") + "]" : c.value}`)
+        ).join("\n");
+        return `
+          <tr>
+            <td>
+              <strong>${r.name}</strong>
+              <div class="mono kpi-sub">${r.rule_id}</div>
+              <div class="kpi-sub">${r.conditions.map(c => `${c.field} ${t(c.op)} ${c.value}`).join(" · ")}</div>
+            </td>
+            <td>${r.window_days ? r.window_days + "-Day Rolling" : "Single Tx / Profile"}</td>
+            <td><span class="sev sev-${r.severity}">${r.severity}</span></td>
+            <td><div class="cond-block mono">${condLines}</div></td>
+            <td><button class="btn" onclick="toggleRule('${r.rule_id}')">${r.enabled ? "Enabled" : "Disabled"}</button></td>
+          </tr>
+        `;
+      }).join("");
+
       if (!schemaCache) {
         schemaCache = await (await fetch("/api/rules/schema")).json();
         document.getElementById("builder-typology").innerHTML = schemaCache.typologies.map(k => `<option value="${k}">${schemaCache.topology_profiles[k].label}</option>`).join("");
@@ -574,7 +679,10 @@
       await loadOverview();
     }
 
-    function openRuleApprovalModal() { document.getElementById("rule-modal").classList.add("open"); }
+    function openRuleApprovalModal() {
+      document.getElementById("create-rule-modal").classList.remove("open");
+      document.getElementById("rule-modal").classList.add("open");
+    }
 
     async function confirmCreateRule() {
       const prof = schemaCache.topology_profiles[document.getElementById("builder-typology").value];
@@ -643,21 +751,115 @@
     }
 
     const STAGES = [
-      { title: "Stage 01: Ingest, Normalize & Quarantine", input: "Raw JSON/CSV transaction rows", output: "UTC-normalized rows in transactions; bad rows in quarantined_transactions", guarantee: "Timezone-naive or negative rows never halt valid rows." },
-      { title: "Stage 02: Rolling Window Aggregates", input: "transactions indexed by (customer_id, timestamp)", output: "count_7d, sum_7d, ratio_7d, dormancy_days, baseline_ratio", guarantee: "Parameterized SQL queries [T - window_days, T] inclusive." },
-      { title: "Stage 03: YAML Rule Evaluation", input: "rules.yaml with SHA-256 ruleset_hash", output: "Idempotent alerts with audit-proof evidence_json", guarantee: "Disabled rules skip evaluation; duplicate alert_ids are ignored." },
-      { title: "Stage 04: Alert & Case Routing", input: "Unlinked ACTIVE alerts", output: "Customer cases ranked by SEVERITY_RANK", guarantee: "CLOSED cases never auto-reopen; closing requires disposition." }
+      {
+        eyebrow: "Stage 01 Focus",
+        title: "Ingest, Normalize & Quarantine",
+        summary: "Clients send raw payloads to POST /ingest (varying casing, timezone offsets, retries, or malformed rows). The ingestion layer normalizes valid records to UTC +00:00, quarantines bad rows, and skips duplicate tx_ids.",
+        ctaLabel: "Inspect Quarantined Rows & Test API",
+        ctaView: "quarantine",
+        input: "Raw unnormalized JSON sent to POST /ingest",
+        output: () => `${latestOverview.transactions_evaluated} UTC records · ${latestOverview.quarantined_count} quarantined`,
+        guarantee: "Normalization happens inside the engine so upstream quirks never bypass rules.",
+        mechanics: [
+          "Raw payloads accepted as-is: upstream systems do not need to pre-clean casing or timezones.",
+          "System normalization: uppercases tx_type/direction/channel/country and converts offsets to UTC +00:00.",
+          "Quarantine & idempotency: invalid rows go to quarantined_transactions; repeated tx_ids skip via ON CONFLICT(tx_id) DO NOTHING."
+        ],
+        beforeLabel: "Raw Input to POST /ingest",
+        beforeCode: '{ "tx_id": "TX_0001", "tx_type": "cash", "amount": 9250, "country": "us", "timestamp": "2026-12-01T09:15:00-05:00" }',
+        afterLabel: "Normalized by System (Stored)",
+        afterCode: '{ "tx_id": "TX_0001", "tx_type": "CASH", "amount": 9250.0, "country": "US", "timestamp": "2026-12-01T14:15:00+00:00" }'
+      },
+      {
+        eyebrow: "Stage 02 Focus",
+        title: "Rolling Window Aggregates",
+        summary: "For each transaction at time T, the engine queries [T - window_days, T] inclusive using parameterized SQL to compute rolling count, sum, ratio, dormancy_days, and baseline_ratio.",
+        ctaLabel: "Open Rules & Backtest",
+        ctaView: "rules",
+        input: "transactions indexed by (customer_id, timestamp)",
+        output: () => `${latestOverview.transactions_evaluated} rows · 7d & 30d rolling windows`,
+        guarantee: "Zero-denominator guards return 0.0 when no prior baseline exists.",
+        mechanics: [
+          "Window boundaries use inclusive [T - window_days, T] UTC timestamps.",
+          "Rule aggregate_filters narrow window sums to matching tx_type, direction, or amount bounds.",
+          "Customer history queries compute dormancy_days since the previous transaction."
+        ],
+        beforeLabel: "Customer Window Inputs",
+        beforeCode: 'customer_id: "CUST-STR", window_days: 7, filters: { tx_type: "CASH", direction: "IN", amount_lt: 10000 }',
+        afterLabel: "Computed Window Metrics",
+        afterCode: '{ "count_7d": 3, "sum_7d": 27700.0, "ratio_7d": 1.0, "dormancy_days": 2.0 }'
+      },
+      {
+        eyebrow: "Stage 03 Focus",
+        title: "YAML Rule Evaluation",
+        summary: "Each enabled rule in rules.yaml evaluates ALL or ANY conditions against transaction fields and rolling metrics, writing idempotent alerts with full audit-proof evidence_json.",
+        ctaLabel: "Open Rules & Backtest",
+        ctaView: "rules",
+        input: "rules.yaml with canonical SHA-256 ruleset_hash",
+        output: () => `${latestOverview.alerts_generated} alerts · ${latestOverview.ruleset_version}`,
+        guarantee: "Disabled rules skip evaluation; duplicate alert_ids are ignored idempotently.",
+        mechanics: [
+          "Operators (gt, gte, lt, lte, eq, neq, in, not_in) evaluate via a uniform dispatch table.",
+          "Alert IDs are deterministic (ALT_<rule_id>_<tx_id>) with ON CONFLICT(alert_id) DO NOTHING.",
+          "Every alert snapshots ruleset_hash, conditions, metrics, and contributing_tx_ids in evidence_json."
+        ],
+        beforeLabel: "Declarative Rule (rules.yaml)",
+        beforeCode: 'rule_id: R_HIGH_VALUE_WIRE\nlogic: ALL\nconditions:\n  - tx_type == WIRE\n  - amount >= 50000',
+        afterLabel: "Stored Alert (evidence_json)",
+        afterCode: '{ "alert_id": "ALT_R_HIGH_VALUE_WIRE_TX-1", "ruleset_hash": "7da284...", "evaluated_metrics": { "amount": 60000.0 } }'
+      },
+      {
+        eyebrow: "Stage 04 Focus",
+        title: "Alert & Case Routing",
+        summary: "Unlinked ACTIVE alerts group by customer_id into OPEN or IN_REVIEW cases ranked by SEVERITY_RANK, while CLOSED cases never auto-reopen.",
+        ctaLabel: "Open Case Queue",
+        ctaView: "cases",
+        input: "Unlinked ACTIVE alerts (case_id IS NULL)",
+        output: () => `${latestOverview.active_cases + latestOverview.closed_cases} customer cases · ${latestOverview.open_cases} open`,
+        guarantee: "Closing a case requires a valid disposition (CLOSED_NO_ACTION, SAR_ESCALATED, or FALSE_POSITIVE).",
+        mechanics: [
+          "Multiple alerts for one customer merge into a single active case and escalate severity.",
+          "Queue sorts by CRITICAL -> HIGH -> MEDIUM -> LOW, then oldest created_at.",
+          "SHADOW alerts stay in alerts for tuning without opening analyst cases."
+        ],
+        beforeLabel: "Unlinked Customer Alerts",
+        beforeCode: '[ "ALT_R_HIGH_VALUE_WIRE_TX-1 (HIGH)", "ALT_R_HIGH_RISK_COUNTRY_TX-1 (CRITICAL)" ]',
+        afterLabel: "Routed Customer Case",
+        afterCode: '{ "case_id": "CASE-8F1A2B3C", "severity": "CRITICAL", "status": "OPEN", "alerts": 2 }'
+      }
     ];
 
     function selectStage(idx, btn) {
-      document.querySelectorAll(".stage-node").forEach(n => n.classList.remove("active"));
-      if (btn) btn.classList.add("active");
+      currentStageIdx = idx;
+      const nodes = document.querySelectorAll(".stage-node");
+      nodes.forEach((n, i) => n.classList.toggle("active", i === idx));
       const s = STAGES[idx];
       document.getElementById("stage-detail").innerHTML = `
-        <h3 style="margin-top:0;">${s.title}</h3>
-        <p><strong>Input Contract:</strong> ${s.input}</p>
-        <p><strong>Output Artifact:</strong> ${s.output}</p>
-        <p><strong>Key Guarantee:</strong> ${s.guarantee}</p>
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;">
+          <div style="max-width:720px;">
+            <div class="kpi-label">${s.eyebrow}</div>
+            <h3 style="margin:4px 0 8px;">${s.title}</h3>
+            <p style="margin:0;color:var(--muted);font-size:13.5px;line-height:1.5;">${s.summary}</p>
+          </div>
+          <button class="btn" onclick="switchView('${s.ctaView}')">${s.ctaLabel}</button>
+        </div>
+        <div class="focus-grid">
+          <div style="display:grid;gap:12px;align-content:start;">
+            <div><div class="kpi-label">Input Contract</div><div style="font-size:13px;margin-top:2px;">${s.input}</div></div>
+            <div><div class="kpi-label">Output Artifact</div><div class="mono" style="font-size:13px;margin-top:2px;">${s.output()}</div></div>
+            <div><div class="kpi-label">Key Guarantee</div><div style="font-size:13px;margin-top:2px;">${s.guarantee}</div></div>
+          </div>
+          <div>
+            <div class="kpi-label">Operational Mechanics</div>
+            <ul style="margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.5;color:var(--ink);">
+              ${s.mechanics.map(m => `<li>${m}</li>`).join("")}
+            </ul>
+            <div class="code-pair">
+              <div><div class="kpi-label">${s.beforeLabel}</div><pre class="mono code-box">${s.beforeCode}</pre></div>
+              <div><div class="kpi-label">${s.afterLabel}</div><pre class="mono code-box">${s.afterCode}</pre></div>
+            </div>
+          </div>
+        </div>
       `;
     }
 
