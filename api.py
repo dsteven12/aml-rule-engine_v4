@@ -118,6 +118,42 @@ TYPOLOGY_PROFILES = {
         ],
         "key_caveat": "First-ever transaction for a customer reports dormancy_days = 0.0.",
     },
+    "RAPID_MOVEMENT": {
+        "label": "Rapid Movement (Pass-Through)",
+        "example_name": "Rapid Pass-Through Movement",
+        "default_severity": "HIGH",
+        "default_logic": "ALL",
+        "window_hours": 48,
+        "typical_logic": "ALL conditions must pass",
+        "illustrative_threshold": "inflow_sum >= $10,000 and pass_through_ratio >= 0.80 in 48h (or 0.90 in 120h)",
+        "window": "48h (or 120h / 5 days)",
+        "mandatory_fields": ["direction", "inflow_sum", "pass_through_ratio"],
+        "recommended_fields": ["amount", "tx_type"],
+        "default_conditions": [
+            {"field": "direction", "op": "eq", "value": "OUT"},
+            {"field": "inflow_sum", "op": "gte", "value": 10000},
+            {"field": "pass_through_ratio", "op": "gte", "value": 0.80},
+        ],
+        "key_caveat": "Zero inbound volume returns pass_through_ratio = 0.0 safely.",
+    },
+    "VELOCITY_SPIKE": {
+        "label": "Velocity Spike",
+        "example_name": "Inbound Velocity vs Baseline",
+        "default_severity": "HIGH",
+        "default_logic": "ALL",
+        "short_window_hours": 24,
+        "baseline_days": 90,
+        "typical_logic": "ALL conditions must pass",
+        "illustrative_threshold": "10+ tx in 24h and >= 5x the 90-day daily average",
+        "window": "24h vs 90d baseline",
+        "mandatory_fields": ["tx_count_short", "baseline_ratio"],
+        "recommended_fields": ["direction", "amount"],
+        "default_conditions": [
+            {"field": "tx_count_short", "op": "gte", "value": 10},
+            {"field": "baseline_ratio", "op": "gte", "value": 5.0},
+        ],
+        "key_caveat": "Adjust short_window_hours (24h/168h) and baseline_days (30d/90d) per bank policy.",
+    },
 }
 
 
@@ -158,6 +194,9 @@ class CreateRuleRequest(BaseModel):
     mode: str = "ACTIVE"
     logic: str = "ALL"
     window_days: int | None = None
+    window_hours: int | None = None
+    short_window_hours: int | None = None
+    baseline_days: int | None = None
     aggregate_filters: dict[str, Any] | None = None
     conditions: list[dict[str, Any]]
 
@@ -319,6 +358,12 @@ def create_app(
         }
         if body.window_days is not None:
             new_rule["window_days"] = body.window_days
+        if body.window_hours is not None:
+            new_rule["window_hours"] = body.window_hours
+        if body.short_window_hours is not None:
+            new_rule["short_window_hours"] = body.short_window_hours
+        if body.baseline_days is not None:
+            new_rule["baseline_days"] = body.baseline_days
         if body.aggregate_filters is not None:
             new_rule["aggregate_filters"] = body.aggregate_filters
         try:

@@ -120,3 +120,32 @@ def test_rules_schema_and_non_mutating_backtest(tmp_path):
     bt_data = bt_resp.json()
     assert bt_data["alerts_matched"] == 1
     assert bt_data["by_rule"]["R_HIGH_VALUE_WIRE"] == 1
+
+
+def test_create_rule_endpoint_accepts_custom_windows_and_conditions(tmp_path):
+    """Verify POST /api/rules persists custom window_hours and baseline_days."""
+    rules_copy = tmp_path / "rules.yaml"
+    rules_copy.write_text(open("rules.yaml", encoding="utf-8").read(), encoding="utf-8")
+
+    from api import create_app as build_app
+
+    client = TestClient(build_app(tmp_path / "test_rules_api.db", rules_path=rules_copy))
+    resp = client.post(
+        "/api/rules",
+        json={
+            "name": "5-Day 90% Rapid Pass-Through",
+            "severity": "HIGH",
+            "mode": "ACTIVE",
+            "logic": "ALL",
+            "window_hours": 120,
+            "conditions": [
+                {"field": "direction", "op": "eq", "value": "OUT"},
+                {"field": "inflow_sum", "op": "gte", "value": 10000},
+                {"field": "pass_through_ratio", "op": "gte", "value": 0.9},
+            ],
+        },
+    )
+    assert resp.status_code == 201
+    created = next(r for r in resp.json()["rules"] if r["name"] == "5-Day 90% Rapid Pass-Through")
+    assert created["window_hours"] == 120
+    assert created["conditions"][2]["value"] == 0.9

@@ -38,21 +38,26 @@ def _parse_utc(ts_str: str) -> datetime:
     return datetime.fromisoformat(ts_str).astimezone(timezone.utc)
 
 
-def _window_start_iso(ts_str: str, window_days: int) -> str:
-    """Return the inclusive ISO-8601 start timestamp for [T - window_days, T]."""
+def _window_start_iso(
+    ts_str: str, window_days: int = 0, window_hours: int = 0
+) -> str:
+    """Return the inclusive ISO-8601 start timestamp for [T - window, T]."""
     end_dt = _parse_utc(ts_str)
-    return (end_dt - timedelta(days=window_days)).isoformat()
+    return (end_dt - timedelta(days=window_days, hours=window_hours)).isoformat()
 
 
 def _query_window_metrics(
     conn: sqlite3.Connection, tx: dict[str, Any], rule: dict[str, Any]
 ) -> tuple[dict[str, Any], list[str], dict[str, Any]]:
-    """Compute rolling window count, sum, and contributing transaction IDs."""
-    window_days = int(rule.get("window_days", 0))
-    if window_days <= 0:
+    """Compute rolling window count, sum, inflow/outflow pass-through, and tx IDs."""
+    window_days = int(rule.get("window_days") or 0)
+    window_hours = int(rule.get("window_hours") or 0)
+    if window_days <= 0 and window_hours <= 0:
         return {}, [tx["tx_id"]], {}
 
-    start_iso = _window_start_iso(tx["timestamp"], window_days)
+    start_iso = _window_start_iso(
+        tx["timestamp"], window_days=window_days, window_hours=window_hours
+    )
     filters = rule.get("aggregate_filters") or {}
 
     clauses = [
@@ -85,25 +90,40 @@ def _query_window_metrics(
     total_sum = round(sum(float(row["amount"]) for row in rows), 2)
     count_val = len(rows)
 
-    all_sum_row = conn.execute(
+    flow_rows = conn.execute(
         """
-        SELECT COALESCE(SUM(amount), 0.0) AS total_all
+        SELECT direction, COALESCE(SUM(amount), 0.0) AS dir_sum
         FROM transactions
         WHERE customer_id = ? AND timestamp >= ? AND timestamp <= ?
+        GROUP BY direction
         """,
         (tx["customer_id"], start_iso, tx["timestamp"]),
-    ).fetchone()
-    total_all = float(all_sum_row["total_all"]) if all_sum_row else 0.0
+    ).fetchall()
+    flow_map = {r["direction"]: float(r["dir_sum"]) for r in flow_rows}
+    inflow_sum = round(flow_map.get("IN", 0.0), 2)
+    outflow_sum = round(flow_map.get("OUT", 0.0), 2)
+    pass_through_ratio = (
+        round(outflow_sum / inflow_sum, 4) if inflow_sum > 0 else 0.0
+    )
+
+    total_all = inflow_sum + outflow_sum
     ratio_val = round(total_sum / total_all, 4) if total_all > 0 else 0.0
 
-    suffix = f"{window_days}d"
-    metrics = {
+    suffix = f"{window_days}d" if window_days > 0 else f"{window_hours}h"
+    metrics: dict[str, Any] = {
         f"count_{suffix}": count_val,
         f"sum_{suffix}": total_sum,
         f"ratio_{suffix}": ratio_val,
+        "inflow_sum": inflow_sum,
+        "outflow_sum": outflow_sum,
+        "pass_through_ratio": pass_through_ratio,
+        f"inflow_sum_{suffix}": inflow_sum,
+        f"outflow_sum_{suffix}": outflow_sum,
+        f"pass_through_ratio_{suffix}": pass_through_ratio,
     }
     agg_def = {
         "window_days": window_days,
+        "window_hours": window_hours,
         "window_start": start_iso,
         "window_end": tx["timestamp"],
         "filters": filters,
@@ -112,9 +132,12 @@ def _query_window_metrics(
 
 
 def _query_dormancy_and_baseline(
-    conn: sqlite3.Connection, tx: dict[str, Any]
+    conn: sqlite3.Connection,
+    tx: dict[str, Any],
+    short_window_hours: int = 168,
+    baseline_days: int = 30,
 ) -> dict[str, float]:
-    """Compute dormancy_days and baseline_ratio for the customer at transaction time."""
+    """Compute dormancy_days, short-window count, and baseline_ratio for the customer."""
     prev_row = conn.execute(
         """
         SELECT timestamp FROM transactions
@@ -131,8 +154,8 @@ def _query_dormancy_and_baseline(
         delta = _parse_utc(tx["timestamp"]) - _parse_utc(prev_row["timestamp"])
         dormancy_days = round(delta.total_seconds() / 86400.0, 2)
 
-    short_start = _window_start_iso(tx["timestamp"], 7)
-    long_start = _window_start_iso(tx["timestamp"], 30)
+    short_start = _window_start_iso(tx["timestamp"], window_hours=short_window_hours)
+    long_start = _window_start_iso(tx["timestamp"], window_days=baseline_days)
     short_count = conn.execute(
         """
         SELECT COUNT(*) FROM transactions
@@ -148,13 +171,19 @@ def _query_dormancy_and_baseline(
         (tx["customer_id"], long_start, tx["timestamp"]),
     ).fetchone()[0]
 
-    long_daily_avg = float(long_count) / 30.0
+    short_days = max(short_window_hours / 24.0, 1.0)
+    long_daily_avg = float(long_count) / float(max(baseline_days, 1))
     baseline_ratio = (
-        round((float(short_count) / 7.0) / long_daily_avg, 4)
+        round((float(short_count) / short_days) / long_daily_avg, 4)
         if long_daily_avg > 0
         else 0.0
     )
-    return {"dormancy_days": dormancy_days, "baseline_ratio": baseline_ratio}
+    return {
+        "dormancy_days": dormancy_days,
+        "tx_count_short": int(short_count),
+        "baseline_daily_avg": round(long_daily_avg, 4),
+        "baseline_ratio": baseline_ratio,
+    }
 
 
 def _rule_matches(
@@ -183,12 +212,17 @@ def evaluate_transactions(
     created_alerts: list[dict[str, Any]] = []
     for row in tx_rows:
         tx = dict(row)
-        base_metrics = _query_dormancy_and_baseline(conn, tx)
 
         for rule in rules:
             if not rule.get("enabled", True):
                 continue
 
+            base_metrics = _query_dormancy_and_baseline(
+                conn,
+                tx,
+                short_window_hours=int(rule.get("short_window_hours") or 168),
+                baseline_days=int(rule.get("baseline_days") or 30),
+            )
             win_metrics, contributing_ids, agg_def = _query_window_metrics(conn, tx, rule)
             combined_metrics = {**tx, **base_metrics, **win_metrics}
 
